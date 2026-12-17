@@ -51,7 +51,7 @@
       <div class="mascote-faixa">
         <img src="{% static 'core/img/dom-apontando.webp' %}" loading="lazy"
              alt="Dom apontando para o cardápio">
-        <p><strong>CHAMA NO GELOOO!</strong><br>Escolhe teus sacos aí embaixo e monta o pedido 👇</p>
+        <p><strong>CHAMA NO GELOOO!</strong><br>Escolha teus sacos abaixo e monte o seu pedido 👇</p>
       </div>
     {% endif %}
 
@@ -160,7 +160,7 @@
         <input name="troco_para" inputmode="decimal" placeholder="Ex.: 50">
       </label>
       {% if loja.chave_pix %}
-        <p class="pix">Chave Pix da loja: <strong>{{ loja.chave_pix }}</strong></p>
+        <p class="pix">Chave Pix da loja: <strong>{{ loja.chave_pix }}</strong>{% if loja.nome_recebedor_pix %}<br>Recebedor: <strong>{{ loja.nome_recebedor_pix }}</strong>{% endif %}</p>
       {% endif %}
       <label>Observação (opcional)
         <textarea name="observacao" rows="2" placeholder="Algum recado pra loja?"></textarea>
@@ -176,7 +176,7 @@
         <p class="sucesso"></p>
         <div id="pix-qr" hidden>
           <img id="pix-qr-img" alt="QR Code Pix do pedido" width="220" height="220">
-          <p>Pague com o QR Code acima (valor já preenchido) e depois toque no botão pra enviar o pedido. A loja confere o recebimento no banco.</p>
+          <p>Pague com o QR Code acima (valor já preenchido){% if loja.nome_recebedor_pix %} — recebedor: <strong>{{ loja.nome_recebedor_pix }}</strong>{% endif %} e depois toque no botão pra enviar o pedido. A loja confere o recebimento no banco.</p>
         </div>
         <a id="link-whatsapp" class="enviar whatsapp" target="_blank" rel="noopener" hidden>Abrir o WhatsApp da loja</a>
       </div>
