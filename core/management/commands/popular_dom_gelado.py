@@ -1,3 +1,4 @@
+import os
 from datetime import date, time, timedelta
 from decimal import Decimal
 
@@ -49,7 +50,7 @@ class Command(BaseCommand):
             categorias[nome] = categoria
 
         for ordem, (categoria, nome, descricao, preco, destaque) in enumerate(PRODUTOS):
-            Produto.objects.update_or_create(
+            Produto.objects.get_or_create(
                 loja=loja,
                 nome=nome,
                 defaults={
@@ -93,9 +94,26 @@ class Command(BaseCommand):
             ("Guarani", "8.00"),
             ("Porto da Roça", "8.00"),
         ]):
-            BairroEntrega.objects.update_or_create(
+            BairroEntrega.objects.get_or_create(
                 loja=loja, nome=nome,
                 defaults={"taxa": Decimal(taxa), "ativo": True, "ordem": ordem},
             )
+
+        # Admin do painel via variáveis de ambiente (Render > Environment):
+        # ADMIN_USERNAME e ADMIN_PASSWORD criam/atualizam o superusuário e
+        # vinculam como dono da loja. Sem as variáveis, nada é criado.
+        usuario = os.environ.get("ADMIN_USERNAME", "").strip()
+        senha = os.environ.get("ADMIN_PASSWORD", "")
+        if usuario and senha:
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            admin, _ = User.objects.get_or_create(username=usuario)
+            admin.is_staff = admin.is_superuser = True
+            admin.set_password(senha)
+            admin.save()
+            if loja.dono_id != admin.id:
+                loja.dono = admin
+                loja.save(update_fields=["dono"])
+            self.stdout.write(f"Admin do painel pronto: {usuario}")
 
         self.stdout.write(self.style.SUCCESS("DOM GELADO populado: /dom-gelado/"))

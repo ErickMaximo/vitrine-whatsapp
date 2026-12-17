@@ -148,3 +148,57 @@ class PixTests(TestCase):
         resposta = self.client.get(f"/dom-gelado/pedido/{pedido.codigo}/pix-qr.svg")
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta["Content-Type"], "image/svg+xml")
+
+
+class PainelTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        self.dono = User.objects.create_user("erick", password="senha-teste-123")
+        self.outro = User.objects.create_user("outro", password="senha-teste-123")
+        self.loja = Loja.objects.create(nome="DOM GELADO", slug="dom-gelado", dono=self.dono)
+        categoria = Categoria.objects.create(loja=self.loja, nome="Gelo")
+        self.produto = Produto.objects.create(
+            loja=self.loja, categoria=categoria, nome="Gelo P", preco=Decimal("10.00"))
+        self.pedido = Pedido.objects.create(
+            loja=self.loja, codigo="XYZ789", cliente_nome="Maria",
+            cliente_telefone="22999999999", pagamento="pix",
+            subtotal=Decimal("10.00"), taxa_entrega=Decimal("5.00"),
+            total=Decimal("15.00"))
+
+    def test_painel_exige_login(self):
+        resposta = self.client.get("/painel/")
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("/painel/login/", resposta.url)
+
+    def test_dono_ve_pedidos_e_muda_status(self):
+        self.client.force_login(self.dono)
+        resposta = self.client.get("/painel/")
+        self.assertContains(resposta, "XYZ789")
+        self.client.post(f"/painel/pedido/{self.pedido.id}/status/",
+                         {"status": "confirmado"})
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.status, "confirmado")
+
+    def test_outro_usuario_nao_ve_nem_altera(self):
+        self.client.force_login(self.outro)
+        resposta = self.client.get("/painel/")
+        self.assertNotContains(resposta, "XYZ789")
+        resposta = self.client.post(
+            f"/painel/pedido/{self.pedido.id}/status/", {"status": "cancelado"})
+        self.assertEqual(resposta.status_code, 404)
+
+    def test_dono_edita_preco_e_disponibilidade(self):
+        self.client.force_login(self.dono)
+        self.client.post("/painel/produto/", {
+            "loja": "dom-gelado", "produto_id": self.produto.id,
+            "nome": "Gelo P", "descricao": "", "preco": "12,50"})
+        self.produto.refresh_from_db()
+        self.assertEqual(self.produto.preco, Decimal("12.50"))
+        self.assertFalse(self.produto.ativo)
+
+    def test_preco_no_html_sem_virgula_para_o_js(self):
+        # Regressão do R$NaN: data-preco precisa ir com ponto decimal.
+        resposta = self.client.get("/dom-gelado/")
+        self.assertContains(resposta, 'data-preco="10.00"')
+        self.assertNotContains(resposta, 'data-preco="10,00"')

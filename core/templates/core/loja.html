@@ -1,4 +1,4 @@
-{% load static %}
+{% load static l10n %}
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -72,7 +72,7 @@
               <p class="preco">R$ {{ produto.preco|floatformat:2 }}</p>
               {% if produto.ativo %}
                 <div class="quantidade" data-produto="{{ produto.id }}"
-                     data-nome-produto="{{ produto.nome }}" data-preco="{{ produto.preco }}">
+                     data-nome-produto="{{ produto.nome }}" data-preco="{{ produto.preco|unlocalize }}">
                   <button type="button" class="qtd-btn" data-delta="-1" aria-label="Diminuir">−</button>
                   <span class="qtd-valor">0</span>
                   <button type="button" class="qtd-btn" data-delta="1" aria-label="Adicionar">+</button>
@@ -135,7 +135,7 @@
           <select name="bairro_id" id="bairro">
             {% for bairro in bairros %}
               <option value="{{ bairro.id }}"
-                      data-taxa="{% if bairro.taxa is not None %}{{ bairro.taxa }}{% endif %}">
+                      data-taxa="{% if bairro.taxa is not None %}{{ bairro.taxa|unlocalize }}{% endif %}">
                 {{ bairro.nome }}{% if bairro.taxa is not None %} — R$ {{ bairro.taxa|floatformat:2 }}{% else %} — taxa a combinar{% endif %}
               </option>
             {% empty %}

@@ -1,0 +1,120 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel — Vitrine WhatsApp</title>
+  <link rel="stylesheet" href="{% static 'core/painel.css' %}">
+</head>
+<body>
+  <header class="topo">
+    <strong>Painel do lojista</strong>
+    <span>{{ user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sair</button></form>
+  </header>
+  <main>
+    {% for mensagem in messages %}<p class="aviso">{{ mensagem }}</p>{% endfor %}
+
+    {% if not loja %}
+      <p>Nenhuma loja vinculada ao seu usuário ainda. Peça ao administrador para vincular.</p>
+    {% else %}
+      {% if lojas|length > 1 %}
+        <nav class="lojas">
+          {% for l in lojas %}
+            <a href="?loja={{ l.slug }}" class="{% if l.id == loja.id %}ativa{% endif %}">{{ l.nome }}</a>
+          {% endfor %}
+        </nav>
+      {% endif %}
+      <h1>{{ loja.nome }}</h1>
+      <p><a href="/{{ loja.slug }}/" target="_blank">Ver catálogo público ↗</a></p>
+
+      <section class="resumo">
+        <div><strong>{{ resumo.hoje }}</strong><span>pedidos hoje</span></div>
+        <div><strong>{{ resumo.novos }}</strong><span>novos aguardando</span></div>
+        <div><strong>R$ {{ resumo.total_hoje|floatformat:2 }}</strong><span>vendido hoje</span></div>
+      </section>
+
+      <h2>Pedidos recentes</h2>
+      {% for pedido in pedidos %}
+        <article class="pedido status-{{ pedido.status }}">
+          <header>
+            <strong>{{ pedido.codigo }}</strong>
+            <span>{{ pedido.criado_em|date:"d/m H:i" }}</span>
+            <span class="selo">{{ pedido.get_status_display }}</span>
+            <strong>R$ {{ pedido.total|floatformat:2 }}</strong>
+          </header>
+          <p>{{ pedido.cliente_nome }} · {{ pedido.cliente_telefone }} ·
+             {% if pedido.tipo == "entrega" %}Entrega: {{ pedido.endereco }}{% if pedido.bairro %} ({{ pedido.bairro.nome }}){% endif %}
+             {% else %}Retirada na loja{% endif %} ·
+             {{ pedido.get_pagamento_display }}{% if pedido.troco_para %} (troco p/ R$ {{ pedido.troco_para|floatformat:2 }}){% endif %}</p>
+          <ul>
+            {% for item in pedido.itens.all %}
+              <li>{{ item.quantidade }}x {{ item.nome }} — R$ {{ item.subtotal|floatformat:2 }}</li>
+            {% endfor %}
+          </ul>
+          {% if pedido.observacao %}<p>Obs.: {{ pedido.observacao }}</p>{% endif %}
+          <form method="post" action="{% url 'painel_pedido_status' pedido.id %}">
+            {% csrf_token %}
+            <select name="status">
+              {% for valor, rotulo in status_choices %}
+                <option value="{{ valor }}" {% if valor == pedido.status %}selected{% endif %}>{{ rotulo }}</option>
+              {% endfor %}
+            </select>
+            <button>Atualizar status</button>
+          </form>
+        </article>
+      {% empty %}
+        <p>Nenhum pedido ainda. Compartilhe o link do catálogo!</p>
+      {% endfor %}
+
+      <h2 id="produtos">Produtos</h2>
+      {% for produto in produtos %}
+        <form class="linha" method="post" action="{% url 'painel_produto' %}">
+          {% csrf_token %}
+          <input type="hidden" name="loja" value="{{ loja.slug }}">
+          <input type="hidden" name="produto_id" value="{{ produto.id }}">
+          <input name="nome" value="{{ produto.nome }}" aria-label="Nome">
+          <input name="descricao" value="{{ produto.descricao }}" aria-label="Descrição">
+          <label>R$ <input name="preco" value="{{ produto.preco|floatformat:2 }}" inputmode="decimal" aria-label="Preço"></label>
+          <label><input type="checkbox" name="ativo" {% if produto.ativo %}checked{% endif %}> disponível</label>
+          <button>Salvar</button>
+        </form>
+      {% endfor %}
+      <form class="linha novo" method="post" action="{% url 'painel_produto' %}">
+        {% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.slug }}">
+        <input name="nome" placeholder="Novo produto" required>
+        <input name="descricao" placeholder="Descrição">
+        <label>R$ <input name="preco" placeholder="0,00" inputmode="decimal" required></label>
+        <select name="categoria_id">
+          {% for categoria in categorias %}<option value="{{ categoria.id }}">{{ categoria.nome }}</option>{% endfor %}
+        </select>
+        <label><input type="checkbox" name="ativo" checked> disponível</label>
+        <button>Adicionar</button>
+      </form>
+
+      <h2 id="bairros">Bairros e taxas de entrega</h2>
+      {% for bairro in bairros %}
+        <form class="linha" method="post" action="{% url 'painel_bairro' %}">
+          {% csrf_token %}
+          <input type="hidden" name="loja" value="{{ loja.slug }}">
+          <input type="hidden" name="bairro_id" value="{{ bairro.id }}">
+          <input name="nome" value="{{ bairro.nome }}" aria-label="Bairro">
+          <label>Taxa R$ <input name="taxa" value="{% if bairro.taxa is not None %}{{ bairro.taxa|floatformat:2 }}{% endif %}" placeholder="a combinar" inputmode="decimal"></label>
+          <label><input type="checkbox" name="ativo" {% if bairro.ativo %}checked{% endif %}> atendido</label>
+          <button>Salvar</button>
+        </form>
+      {% endfor %}
+      <form class="linha novo" method="post" action="{% url 'painel_bairro' %}">
+        {% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.slug }}">
+        <input name="nome" placeholder="Novo bairro" required>
+        <label>Taxa R$ <input name="taxa" placeholder="a combinar" inputmode="decimal"></label>
+        <label><input type="checkbox" name="ativo" checked> atendido</label>
+        <button>Adicionar</button>
+      </form>
+    {% endif %}
+  </main>
+</body>
+</html>

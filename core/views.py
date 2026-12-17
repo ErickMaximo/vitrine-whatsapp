@@ -185,3 +185,123 @@ def pix_qr(request, slug, codigo):
     buffer = io.BytesIO()
     segno.make(payload, error="m").save(buffer, kind="svg", scale=6, border=2)
     return HttpResponse(buffer.getvalue(), content_type="image/svg+xml")
+
+
+# ---------------------------------------------------------------- painel
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect
+from django.utils import timezone as dj_timezone
+
+
+def _lojas_do_usuario(user):
+    if user.is_superuser:
+        return Loja.objects.all()
+    return Loja.objects.filter(dono=user)
+
+
+def _loja_do_painel(request):
+    lojas = _lojas_do_usuario(request.user)
+    slug = request.GET.get("loja") or request.POST.get("loja")
+    loja = lojas.filter(slug=slug).first() if slug else lojas.first()
+    return lojas, loja
+
+
+@login_required
+def painel(request):
+    lojas, loja = _loja_do_painel(request)
+    pedidos = []
+    resumo = {"hoje": 0, "novos": 0, "total_hoje": Decimal("0")}
+    if loja:
+        pedidos = (
+            loja.pedidos.select_related("bairro")
+            .prefetch_related("itens")
+            .order_by("-criado_em")[:50]
+        )
+        hoje = dj_timezone.localdate()
+        do_dia = loja.pedidos.filter(criado_em__date=hoje).exclude(
+            status=Pedido.Status.CANCELADO
+        )
+        resumo = {
+            "hoje": do_dia.count(),
+            "novos": loja.pedidos.filter(status=Pedido.Status.NOVO).count(),
+            "total_hoje": sum((p.total for p in do_dia), Decimal("0")),
+        }
+    return render(request, "core/painel.html", {
+        "lojas": lojas, "loja": loja, "pedidos": pedidos,
+        "resumo": resumo, "status_choices": Pedido.Status.choices,
+        "produtos": loja.produtos.select_related("categoria") if loja else [],
+        "categorias": loja.categorias.all() if loja else [],
+        "bairros": loja.bairros.all() if loja else [],
+    })
+
+
+@login_required
+@require_POST
+def painel_pedido_status(request, pedido_id):
+    pedido = get_object_or_404(
+        Pedido, id=pedido_id, loja__in=_lojas_do_usuario(request.user)
+    )
+    novo = request.POST.get("status")
+    if novo in Pedido.Status.values:
+        pedido.status = novo
+        pedido.save(update_fields=["status"])
+        messages.success(request, f"Pedido {pedido.codigo}: {pedido.get_status_display()}.")
+    return redirect(f"/painel/?loja={pedido.loja.slug}")
+
+
+def _decimal_form(valor):
+    try:
+        return Decimal(str(valor).strip().replace(".", "").replace(",", ".")
+                       if "," in str(valor) else str(valor).strip())
+    except (InvalidOperation, AttributeError):
+        return None
+
+
+@login_required
+@require_POST
+def painel_produto(request):
+    """Cria ou edita produto (preço, ativo/esgotado) da loja do usuário."""
+    _, loja = _loja_do_painel(request)
+    if not loja:
+        return redirect("/painel/")
+    produto_id = request.POST.get("produto_id")
+    if produto_id:
+        produto = get_object_or_404(Produto, id=produto_id, loja=loja)
+    else:
+        categoria = loja.categorias.filter(id=request.POST.get("categoria_id")).first()
+        if not categoria:
+            categoria = loja.categorias.first()
+        produto = Produto(loja=loja, categoria=categoria)
+    nome = request.POST.get("nome", "").strip()
+    preco = _decimal_form(request.POST.get("preco", ""))
+    if nome:
+        produto.nome = nome
+    produto.descricao = request.POST.get("descricao", produto.descricao).strip()
+    if preco is not None and preco >= 0:
+        produto.preco = preco
+    produto.ativo = request.POST.get("ativo") == "on"
+    produto.save()
+    messages.success(request, f"Produto “{produto.nome}” salvo.")
+    return redirect(f"/painel/?loja={loja.slug}#produtos")
+
+
+@login_required
+@require_POST
+def painel_bairro(request):
+    """Cria ou edita bairro e taxa de entrega."""
+    _, loja = _loja_do_painel(request)
+    if not loja:
+        return redirect("/painel/")
+    bairro_id = request.POST.get("bairro_id")
+    bairro = (get_object_or_404(BairroEntrega, id=bairro_id, loja=loja)
+              if bairro_id else BairroEntrega(loja=loja))
+    nome = request.POST.get("nome", "").strip()
+    if nome:
+        bairro.nome = nome
+    taxa_raw = request.POST.get("taxa", "").strip()
+    bairro.taxa = _decimal_form(taxa_raw) if taxa_raw else None
+    bairro.ativo = request.POST.get("ativo") == "on"
+    bairro.save()
+    messages.success(request, f"Bairro “{bairro.nome}” salvo.")
+    return redirect(f"/painel/?loja={loja.slug}#bairros")

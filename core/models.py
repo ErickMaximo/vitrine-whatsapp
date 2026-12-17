@@ -1,8 +1,14 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 
 class Loja(models.Model):
+    dono = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="lojas",
+        help_text="Usuário que gerencia a loja no painel",
+    )
     nome = models.CharField(max_length=120)
     slug = models.SlugField(unique=True, help_text="Endereço da loja, ex.: dom-gelado")
     descricao = models.TextField(blank=True)
