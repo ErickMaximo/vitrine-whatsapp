@@ -11,7 +11,9 @@ acompanha os pedidos recebidos.
 ## Stack
 
 - Python + Django (templates HTML/CSS/JS puros)
-- SQLite no desenvolvimento/demo; MySQL ou Postgres em produção
+- SQLite no desenvolvimento; Postgres em produção via `DATABASE_URL`
+  (no Render Free o disco é efêmero: sem banco externo, pedidos e edições
+  do painel somem a cada spin-down/redeploy)
 - Gunicorn + WhiteNoise em produção
 - Deploy demo no Render (plano gratuito)
 

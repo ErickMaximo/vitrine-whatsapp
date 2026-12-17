@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -56,12 +57,39 @@ TEMPLATES = [
     },
 ]
 
-# Semana 0: SQLite local/demo. Produção troca para MySQL/Postgres via settings.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+# Local/demo: SQLite. Produção: defina DATABASE_URL (Postgres, ex. Neon)
+# no ambiente — no Render Free o disco é efêmero e o SQLite some a cada
+# spin-down/redeploy, levando pedidos e edições do painel junto.
+def _database_from_url(url):
+    parsed = urlparse(url)
+    if parsed.scheme not in {"postgres", "postgresql"}:
+        raise ValueError("DATABASE_URL deve ser uma URL postgres:// ou postgresql://")
+    query = parse_qs(parsed.query)
+    options = {}
+    if "sslmode" in query:
+        options["sslmode"] = query["sslmode"][0]
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": parsed.path.lstrip("/"),
+        "USER": unquote(parsed.username or ""),
+        "PASSWORD": unquote(parsed.password or ""),
+        "HOST": parsed.hostname or "",
+        "PORT": parsed.port or 5432,
+        "OPTIONS": options,
+        "CONN_MAX_AGE": 60,
     }
+
+
+_DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+DATABASES = {
+    "default": (
+        _database_from_url(_DATABASE_URL)
+        if _DATABASE_URL
+        else {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    )
 }
 
 AUTH_PASSWORD_VALIDATORS = [
