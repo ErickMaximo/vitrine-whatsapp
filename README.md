@@ -5,7 +5,7 @@ carrinho e envia o pedido formatado pelo WhatsApp da loja — sem baixar
 aplicativo. O lojista edita produtos, preços e horários num painel e
 acompanha os pedidos recebidos.
 
-> **Status:** Semana 0 — projeto Django criado e primeiro deploy.
+> **Status:** Semana 1 — catálogo da loja piloto no ar em `/dom-gelado/`.
 > Loja piloto: DOM GELADO (Saquarema-RJ).
 
 ## Stack
@@ -22,6 +22,7 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py popular_dom_gelado
 python manage.py runserver
 ```
 
@@ -30,7 +31,7 @@ Abra http://127.0.0.1:8000/
 ## Roadmap
 
 - [x] Semana 0: repositório, projeto Django e primeiro deploy
-- [ ] Semana 1: catálogo da loja (multi-loja desde o banco), status aberto/fechado
+- [x] Semana 1: catálogo da loja (multi-loja desde o banco), status aberto/fechado
 - [ ] Semana 2: carrinho, checkout com taxa por bairro, pedido salvo + WhatsApp
 - [ ] Semana 3: painel do lojista (Django Admin customizado), pedidos com status
 - [ ] Semana 4: README completo, GIF de demonstração e case no LinkedIn

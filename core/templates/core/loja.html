@@ -1,0 +1,90 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ loja.nome }} — catálogo</title>
+  <meta name="description" content="{{ loja.descricao }}">
+  <link rel="stylesheet" href="{% static 'core/loja.css' %}">
+  <style>
+    :root {
+      --primaria: {{ loja.cor_primaria }};
+      --secundaria: {{ loja.cor_secundaria }};
+    }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    {% if loja.logo_static %}
+      <img class="logo" src="{% static loja.logo_static %}" alt="Logo {{ loja.nome }}">
+    {% endif %}
+    <h1>{{ loja.nome }}</h1>
+    {% if loja.descricao %}<p class="descricao">{{ loja.descricao }}</p>{% endif %}
+    <p class="status {% if status.aberto %}aberto{% else %}fechado{% endif %}">
+      <span class="ponto"></span>{{ status.texto }}
+    </p>
+    <ul class="infos">
+      {% if loja.endereco %}<li>📍 {{ loja.endereco }}</li>{% endif %}
+      {% if loja.atendimento %}<li>🛵 {{ loja.atendimento }}</li>{% endif %}
+      {% if loja.formas_pagamento %}<li>💳 {{ loja.formas_pagamento }}</li>{% endif %}
+    </ul>
+  </header>
+
+  <nav class="categorias" aria-label="Categorias">
+    {% for categoria in categorias %}
+      <a href="#cat-{{ categoria.id }}">{{ categoria.nome }}</a>
+    {% endfor %}
+  </nav>
+
+  <main>
+    <label class="busca">
+      <span class="sr-only">Buscar produto</span>
+      <input id="busca" type="search" placeholder="Buscar no catálogo..." autocomplete="off">
+    </label>
+
+    {% for categoria in categorias %}
+      <section id="cat-{{ categoria.id }}" class="secao">
+        <h2>{{ categoria.nome }}</h2>
+        <div class="grade">
+          {% for produto in categoria.produtos.all %}
+            <article class="produto {% if not produto.ativo %}esgotado{% endif %}"
+                     data-nome="{{ produto.nome|lower }} {{ produto.descricao|lower }}">
+              {% if produto.destaque %}<span class="selo">Novidade</span>{% endif %}
+              <h3>{{ produto.nome }}</h3>
+              {% if produto.descricao %}<p>{{ produto.descricao }}</p>{% endif %}
+              <p class="preco">R$ {{ produto.preco|floatformat:2 }}</p>
+              {% if not produto.ativo %}<p class="aviso">Esgotado no momento</p>{% endif %}
+            </article>
+          {% empty %}
+            <p>Nenhum produto nesta categoria ainda.</p>
+          {% endfor %}
+        </div>
+      </section>
+    {% empty %}
+      <p class="vazio">Catálogo em preparação. Volte em breve!</p>
+    {% endfor %}
+    <p id="sem-resultado" class="vazio" hidden>Nenhum produto encontrado para essa busca.</p>
+  </main>
+
+  <footer>
+    <p>Pedidos pelo WhatsApp em breve · feito com Vitrine WhatsApp</p>
+  </footer>
+
+  <script>
+    const busca = document.getElementById("busca");
+    const produtos = document.querySelectorAll(".produto");
+    const semResultado = document.getElementById("sem-resultado");
+    busca.addEventListener("input", () => {
+      const termo = busca.value.trim().toLowerCase();
+      let visiveis = 0;
+      produtos.forEach((produto) => {
+        const mostrar = produto.dataset.nome.includes(termo);
+        produto.hidden = !mostrar;
+        if (mostrar) visiveis += 1;
+      });
+      semResultado.hidden = visiveis !== 0;
+    });
+  </script>
+</body>
+</html>

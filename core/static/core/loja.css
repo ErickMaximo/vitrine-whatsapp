@@ -1,0 +1,60 @@
+:root { color-scheme: light; --texto: #0f172a; --fundo: #f0f9ff; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+}
+.topo {
+  padding: 36px 20px 28px;
+  text-align: center;
+  background: linear-gradient(160deg, var(--primaria), #0369a1);
+  color: #fff;
+}
+.logo { width: 120px; height: 120px; object-fit: contain; }
+.topo h1 { margin: 12px 0 6px; font-size: clamp(2rem, 7vw, 3rem); }
+.descricao { margin: 0 auto; max-width: 520px; line-height: 1.5; opacity: .92; }
+.status {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin: 18px 0 0; padding: 7px 16px; border-radius: 999px;
+  background: rgb(255 255 255 / .16); font-weight: 700;
+}
+.status .ponto { width: 10px; height: 10px; border-radius: 50%; background: #f87171; }
+.status.aberto .ponto { background: #4ade80; }
+.infos { list-style: none; margin: 18px 0 0; padding: 0; line-height: 1.9; }
+.categorias {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; gap: 10px; overflow-x: auto;
+  padding: 14px 16px; background: rgb(240 249 255 / .95);
+}
+.categorias a {
+  flex: 0 0 auto; padding: 8px 16px; border-radius: 999px;
+  background: #fff; border: 1px solid #bae6fd;
+  color: var(--primaria); font-weight: 700; text-decoration: none;
+}
+main { max-width: 880px; margin: 0 auto; padding: 8px 16px 40px; }
+.busca input {
+  width: 100%; padding: 14px 16px; font-size: 1rem;
+  border: 1px solid #bae6fd; border-radius: 12px;
+}
+.secao h2 { color: var(--primaria); margin: 32px 0 14px; }
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.produto {
+  position: relative; padding: 20px; background: #fff;
+  border: 1px solid #e0f2fe; border-radius: 16px;
+  box-shadow: 0 8px 24px rgb(7 89 133 / .08);
+}
+.produto h3 { margin: 0 0 6px; }
+.produto p { margin: 0 0 10px; color: #475569; line-height: 1.45; }
+.produto .preco { margin: 0; font-size: 1.35rem; font-weight: 800; color: var(--primaria); }
+.produto.esgotado { opacity: .55; }
+.produto .aviso { margin-top: 8px; font-weight: 700; color: #b91c1c; }
+.selo {
+  position: absolute; top: 14px; right: 14px;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--secundaria); font-size: .75rem; font-weight: 800;
+}
+.vazio { text-align: center; color: #475569; padding: 32px 0; }
+footer { text-align: center; padding: 24px; color: #64748b; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
