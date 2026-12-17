@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 
-from core.models import Categoria, Horario, HorarioEspecial, Loja, Produto
+from core.models import BairroEntrega, Categoria, Horario, HorarioEspecial, Loja, Produto
 
 PRODUTOS = [
     # (categoria, nome, descrição, preço, destaque)
@@ -12,7 +12,7 @@ PRODUTOS = [
     ("Gelo escamado", "Gelo G", "Saco com aproximadamente 20 kg", "30.00", False),
     ("Gelo escamado", "Gelo GG", "Saco com aproximadamente 25 kg", "40.00", False),
     ("Gelo filtrado", "Gelo Filtrado", "Saco de 5 kg", "20.00", False),
-    ("Gelo saborizado", "Gelo Saborizado", "Consultar sabores disponíveis", "8.00", True),
+    ("Gelo saborizado", "Gelo Saborizado", "Pacote retangular de 185g para drink, ideal para copão de whisky e destilados. Sabores: maçã verde, maracujá, coco, melancia e morango (consultar disponibilidade)", "8.00", True),
 ]
 
 
@@ -27,6 +27,10 @@ class Command(BaseCommand):
                 "descricao": "Gelo escamado, filtrado e saborizado em Itaúna, Saquarema.",
                 "endereco": "Rua das Garças, Itaúna, Saquarema-RJ (ao lado da Pousada das Garças)",
                 "atendimento": "Delivery ou retirada",
+                "whatsapp": "5521969809882",
+                "cidade": "Saquarema",
+                "chave_pix": "cd2f457d-5cc2-4708-959e-ef26b56bdbcf",
+                "nome_recebedor_pix": "Erick Vignoli Maximo",
                 "formas_pagamento": "Pix, débito, crédito e dinheiro",
                 "logo_static": "core/img/dom-gelado-logo.png",
                 "cor_primaria": "#075985",
@@ -80,5 +84,18 @@ class Command(BaseCommand):
                 },
             )
             dia += timedelta(days=1)
+
+        # Bairros e taxas reais definidos por Erick em 17/12/2026.
+        for ordem, (nome, taxa) in enumerate([
+            ("Itaúna", "5.00"),
+            ("Turfa", "5.00"),
+            ("Leigos", "7.00"),
+            ("Guarani", "8.00"),
+            ("Porto da Roça", "8.00"),
+        ]):
+            BairroEntrega.objects.update_or_create(
+                loja=loja, nome=nome,
+                defaults={"taxa": Decimal(taxa), "ativo": True, "ordem": ordem},
+            )
 
         self.stdout.write(self.style.SUCCESS("DOM GELADO populado: /dom-gelado/"))

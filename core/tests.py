@@ -53,3 +53,98 @@ class LojaPageTests(TestCase):
     def test_loja_inexistente_retorna_404(self):
         resposta = self.client.get("/nao-existe/")
         self.assertEqual(resposta.status_code, 404)
+
+
+import json
+
+from .models import BairroEntrega, Pedido
+
+
+class PedidoTests(TestCase):
+    def setUp(self):
+        self.loja = Loja.objects.create(
+            nome="DOM GELADO", slug="dom-gelado", whatsapp="5522999999999"
+        )
+        categoria = Categoria.objects.create(loja=self.loja, nome="Gelo escamado")
+        self.gelo_p = Produto.objects.create(
+            loja=self.loja, categoria=categoria, nome="Gelo P", preco=Decimal("10.00")
+        )
+        self.esgotado = Produto.objects.create(
+            loja=self.loja, categoria=categoria, nome="Gelo X",
+            preco=Decimal("5.00"), ativo=False,
+        )
+        self.bairro = BairroEntrega.objects.create(
+            loja=self.loja, nome="Itaúna", taxa=Decimal("7.00")
+        )
+
+    def _post(self, dados):
+        return self.client.post(
+            "/dom-gelado/pedido/", data=json.dumps(dados),
+            content_type="application/json",
+        )
+
+    def _dados(self, **extra):
+        dados = {
+            "nome": "Maria", "telefone": "22999999999", "tipo": "entrega",
+            "bairro_id": self.bairro.id, "endereco": "Rua A, 123",
+            "pagamento": "pix",
+            "itens": [{"id": self.gelo_p.id, "quantidade": 2}],
+        }
+        dados.update(extra)
+        return dados
+
+    def test_pedido_salvo_com_taxa_e_link_whatsapp(self):
+        resposta = self._post(self._dados())
+        self.assertEqual(resposta.status_code, 201)
+        pedido = Pedido.objects.get()
+        self.assertEqual(pedido.subtotal, Decimal("20.00"))
+        self.assertEqual(pedido.total, Decimal("27.00"))
+        self.assertIn("wa.me/5522999999999", resposta.json()["whatsapp_url"])
+        self.assertIn(pedido.codigo, resposta.json()["mensagem"])
+
+    def test_retirada_sem_taxa(self):
+        resposta = self._post(self._dados(tipo="retirada", bairro_id=None, endereco=""))
+        self.assertEqual(resposta.status_code, 201)
+        self.assertEqual(Pedido.objects.get().total, Decimal("20.00"))
+
+    def test_produto_esgotado_rejeitado(self):
+        resposta = self._post(
+            self._dados(itens=[{"id": self.esgotado.id, "quantidade": 1}])
+        )
+        self.assertEqual(resposta.status_code, 400)
+        self.assertEqual(Pedido.objects.count(), 0)
+
+    def test_carrinho_vazio_rejeitado(self):
+        resposta = self._post(self._dados(itens=[]))
+        self.assertEqual(resposta.status_code, 400)
+
+
+from .pix import payload_pix
+
+
+class PixTests(TestCase):
+    def test_payload_contem_chave_valor_e_txid(self):
+        payload = payload_pix(
+            "loja@exemplo.com", "DOM GELADO", "Saquarema",
+            valor=Decimal("27.00"), txid="ABC123",
+        )
+        self.assertIn("br.gov.bcb.pix", payload)
+        self.assertIn("loja@exemplo.com", payload)
+        self.assertIn("540527.00", payload)
+        self.assertIn("ABC123", payload)
+        self.assertTrue(payload.startswith("000201"))
+
+    def test_qr_svg_do_pedido_pix(self):
+        loja = Loja.objects.create(
+            nome="DOM GELADO", slug="dom-gelado",
+            chave_pix="loja@exemplo.com", cidade="Saquarema",
+        )
+        pedido = Pedido.objects.create(
+            loja=loja, codigo="ABC123", cliente_nome="Maria",
+            cliente_telefone="22999999999", pagamento="pix",
+            subtotal=Decimal("20.00"), taxa_entrega=Decimal("7.00"),
+            total=Decimal("27.00"),
+        )
+        resposta = self.client.get(f"/dom-gelado/pedido/{pedido.codigo}/pix-qr.svg")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta["Content-Type"], "image/svg+xml")

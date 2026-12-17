@@ -16,6 +16,10 @@
 </head>
 <body>
   <header class="topo">
+    {% if loja.slug == "dom-gelado" %}
+      <img class="mascote-topo" src="{% static 'core/img/dom-praiano.webp' %}"
+           alt="Dom, mascote do DOM GELADO, de regata praiana">
+    {% endif %}
     {% if loja.logo_static %}
       <img class="logo" src="{% static loja.logo_static %}" alt="Logo {{ loja.nome }}">
     {% endif %}
@@ -43,6 +47,14 @@
       <input id="busca" type="search" placeholder="Buscar no catálogo..." autocomplete="off">
     </label>
 
+    {% if loja.slug == "dom-gelado" %}
+      <div class="mascote-faixa">
+        <img src="{% static 'core/img/dom-apontando.webp' %}" loading="lazy"
+             alt="Dom apontando para o cardápio">
+        <p><strong>CHAMA NO GELOOO!</strong><br>Escolhe teus sacos aí embaixo e monta o pedido 👇</p>
+      </div>
+    {% endif %}
+
     {% for categoria in categorias %}
       <section id="cat-{{ categoria.id }}" class="secao">
         <h2>{{ categoria.nome }}</h2>
@@ -51,10 +63,23 @@
             <article class="produto {% if not produto.ativo %}esgotado{% endif %}"
                      data-nome="{{ produto.nome|lower }} {{ produto.descricao|lower }}">
               {% if produto.destaque %}<span class="selo">Novidade</span>{% endif %}
+              {% if produto.destaque and loja.slug == "dom-gelado" %}
+                <img class="mascote-produto" src="{% static 'core/img/dom-saborizado.webp' %}"
+                     loading="lazy" alt="Dom segurando pacotes de gelo saborizado para drink">
+              {% endif %}
               <h3>{{ produto.nome }}</h3>
               {% if produto.descricao %}<p>{{ produto.descricao }}</p>{% endif %}
               <p class="preco">R$ {{ produto.preco|floatformat:2 }}</p>
-              {% if not produto.ativo %}<p class="aviso">Esgotado no momento</p>{% endif %}
+              {% if produto.ativo %}
+                <div class="quantidade" data-produto="{{ produto.id }}"
+                     data-nome-produto="{{ produto.nome }}" data-preco="{{ produto.preco }}">
+                  <button type="button" class="qtd-btn" data-delta="-1" aria-label="Diminuir">−</button>
+                  <span class="qtd-valor">0</span>
+                  <button type="button" class="qtd-btn" data-delta="1" aria-label="Adicionar">+</button>
+                </div>
+              {% else %}
+                <p class="aviso">Esgotado no momento</p>
+              {% endif %}
             </article>
           {% empty %}
             <p>Nenhum produto nesta categoria ainda.</p>
@@ -68,10 +93,104 @@
   </main>
 
   <footer>
-    <p>Pedidos pelo WhatsApp em breve · feito com Vitrine WhatsApp</p>
+    {% if loja.slug == "dom-gelado" %}
+      <img class="mascote-rodape" src="{% static 'core/img/dom-oculos.webp' %}"
+           loading="lazy" alt="Dom de óculos escuros e braços cruzados">
+    {% endif %}
+    <p>Monte seu pedido e envie pelo WhatsApp · feito com Vitrine WhatsApp</p>
   </footer>
 
+  <button id="barra-carrinho" class="barra-carrinho" type="button" hidden>
+    <span id="barra-resumo"></span>
+    <strong>Ver pedido →</strong>
+  </button>
+
+  <dialog id="checkout" class="checkout">
+    <form id="form-pedido" method="dialog">
+      <div class="checkout-topo">
+        <h2>{% if loja.slug == "dom-gelado" %}<img class="mascote-checkout" src="{% static 'core/img/dom-joinha.webp' %}" alt="Dom fazendo joinha com um saco de gelo">{% endif %}Seu pedido</h2>
+        <button type="button" id="fechar-checkout" aria-label="Fechar">✕</button>
+      </div>
+
+      <ul id="itens-pedido" class="itens-pedido"></ul>
+      <p class="linha-total"><span>Subtotal</span><strong id="subtotal"></strong></p>
+      <p class="linha-total" id="linha-taxa"><span>Taxa de entrega</span><strong id="taxa"></strong></p>
+      <p class="linha-total total"><span>Total</span><strong id="total"></strong></p>
+
+      <label>Seu nome
+        <input name="nome" required autocomplete="name" placeholder="Como te chamamos?">
+      </label>
+      <label>Seu WhatsApp/telefone
+        <input name="telefone" required autocomplete="tel" inputmode="tel" placeholder="(22) 99999-9999">
+      </label>
+
+      <fieldset>
+        <legend>Como quer receber?</legend>
+        <label class="opcao"><input type="radio" name="tipo" value="entrega" checked> Entrega</label>
+        <label class="opcao"><input type="radio" name="tipo" value="retirada"> Retirada na loja</label>
+      </fieldset>
+
+      <div id="campos-entrega">
+        <label>Bairro
+          <select name="bairro_id" id="bairro">
+            {% for bairro in bairros %}
+              <option value="{{ bairro.id }}"
+                      data-taxa="{% if bairro.taxa is not None %}{{ bairro.taxa }}{% endif %}">
+                {{ bairro.nome }}{% if bairro.taxa is not None %} — R$ {{ bairro.taxa|floatformat:2 }}{% else %} — taxa a combinar{% endif %}
+              </option>
+            {% empty %}
+              <option value="">Nenhum bairro cadastrado ainda</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Endereço (rua, número, referência)
+          <input name="endereco" autocomplete="street-address" placeholder="Rua..., nº..., perto de...">
+        </label>
+      </div>
+
+      <label>Pagamento
+        <select name="pagamento" id="pagamento">
+          <option value="pix">Pix</option>
+          <option value="debito">Débito</option>
+          <option value="credito">Crédito</option>
+          <option value="dinheiro">Dinheiro</option>
+        </select>
+      </label>
+      <label id="campo-troco" hidden>Troco para quanto?
+        <input name="troco_para" inputmode="decimal" placeholder="Ex.: 50">
+      </label>
+      {% if loja.chave_pix %}
+        <p class="pix">Chave Pix da loja: <strong>{{ loja.chave_pix }}</strong></p>
+      {% endif %}
+      <label>Observação (opcional)
+        <textarea name="observacao" rows="2" placeholder="Algum recado pra loja?"></textarea>
+      </label>
+
+      <p id="erro-pedido" class="erro" hidden></p>
+      <button type="submit" id="enviar-pedido" class="enviar">Enviar pedido pelo WhatsApp</button>
+      <div id="sucesso-pedido" hidden>
+        {% if loja.slug == "dom-gelado" %}
+          <img class="mascote-sucesso" src="{% static 'core/img/dom-comemorando.webp' %}"
+               alt="Dom comemorando o pedido">
+        {% endif %}
+        <p class="sucesso"></p>
+        <div id="pix-qr" hidden>
+          <img id="pix-qr-img" alt="QR Code Pix do pedido" width="220" height="220">
+          <p>Pague com o QR Code acima (valor já preenchido) e depois toque no botão pra enviar o pedido. A loja confere o recebimento no banco.</p>
+        </div>
+        <a id="link-whatsapp" class="enviar whatsapp" target="_blank" rel="noopener" hidden>Abrir o WhatsApp da loja</a>
+      </div>
+    </form>
+  </dialog>
+
   <script>
+    const SLUG = "{{ loja.slug }}";
+    const CSRF = "{{ csrf_token }}";
+    const carrinho = new Map(); // id -> {nome, preco, quantidade}
+
+    const brl = (v) => v.toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
+
+    // Busca no catálogo
     const busca = document.getElementById("busca");
     const produtos = document.querySelectorAll(".produto");
     const semResultado = document.getElementById("sem-resultado");
@@ -84,6 +203,142 @@
         if (mostrar) visiveis += 1;
       });
       semResultado.hidden = visiveis !== 0;
+    });
+
+    // Quantidades / carrinho
+    const barra = document.getElementById("barra-carrinho");
+    const barraResumo = document.getElementById("barra-resumo");
+
+    function subtotal() {
+      let total = 0;
+      carrinho.forEach((item) => { total += item.preco * item.quantidade; });
+      return total;
+    }
+    function totalItens() {
+      let n = 0;
+      carrinho.forEach((item) => { n += item.quantidade; });
+      return n;
+    }
+    function atualizarBarra() {
+      const n = totalItens();
+      barra.hidden = n === 0;
+      if (n > 0) {
+        barraResumo.textContent = `${n} ${n === 1 ? "item" : "itens"} · ${brl(subtotal())}`;
+      }
+    }
+
+    document.querySelectorAll(".quantidade").forEach((controle) => {
+      const id = controle.dataset.produto;
+      const valor = controle.querySelector(".qtd-valor");
+      controle.querySelectorAll(".qtd-btn").forEach((botao) => {
+        botao.addEventListener("click", () => {
+          const atual = carrinho.get(id)?.quantidade || 0;
+          const nova = Math.max(0, atual + Number(botao.dataset.delta));
+          if (nova === 0) {
+            carrinho.delete(id);
+          } else {
+            carrinho.set(id, {
+              nome: controle.dataset.nomeProduto,
+              preco: Number(controle.dataset.preco),
+              quantidade: nova,
+            });
+          }
+          valor.textContent = nova;
+          atualizarBarra();
+        });
+      });
+    });
+
+    // Checkout
+    const dialog = document.getElementById("checkout");
+    const form = document.getElementById("form-pedido");
+    const bairroSelect = document.getElementById("bairro");
+    const camposEntrega = document.getElementById("campos-entrega");
+    const pagamentoSelect = document.getElementById("pagamento");
+    const campoTroco = document.getElementById("campo-troco");
+
+    function tipoEscolhido() {
+      return form.querySelector('input[name="tipo"]:checked').value;
+    }
+    function taxaAtual() {
+      if (tipoEscolhido() === "retirada") return 0;
+      const taxa = bairroSelect.selectedOptions[0]?.dataset.taxa;
+      return taxa === "" || taxa === undefined ? null : Number(taxa);
+    }
+    function atualizarResumo() {
+      const lista = document.getElementById("itens-pedido");
+      lista.innerHTML = "";
+      carrinho.forEach((item) => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span>${item.quantidade}x ${item.nome}</span><strong>${brl(item.preco * item.quantidade)}</strong>`;
+        lista.appendChild(li);
+      });
+      const sub = subtotal();
+      const taxa = taxaAtual();
+      document.getElementById("subtotal").textContent = brl(sub);
+      document.getElementById("taxa").textContent =
+        tipoEscolhido() === "retirada" ? "—" : (taxa === null ? "a combinar" : brl(taxa));
+      document.getElementById("total").textContent = brl(sub + (taxa || 0));
+      camposEntrega.hidden = tipoEscolhido() === "retirada";
+    }
+
+    barra.addEventListener("click", () => {
+      atualizarResumo();
+      dialog.showModal();
+    });
+    document.getElementById("fechar-checkout").addEventListener("click", () => dialog.close());
+    form.querySelectorAll('input[name="tipo"]').forEach((radio) =>
+      radio.addEventListener("change", atualizarResumo));
+    bairroSelect.addEventListener("change", atualizarResumo);
+    pagamentoSelect.addEventListener("change", () => {
+      campoTroco.hidden = pagamentoSelect.value !== "dinheiro";
+    });
+
+    form.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      const erro = document.getElementById("erro-pedido");
+      const botao = document.getElementById("enviar-pedido");
+      erro.hidden = true;
+      botao.disabled = true;
+      botao.textContent = "Enviando...";
+      const dados = Object.fromEntries(new FormData(form).entries());
+      dados.itens = [...carrinho.entries()].map(([id, item]) => ({
+        id: Number(id), quantidade: item.quantidade,
+      }));
+      if (dados.bairro_id) dados.bairro_id = Number(dados.bairro_id);
+      try {
+        const resposta = await fetch(`/${SLUG}/pedido/`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-CSRFToken": CSRF},
+          body: JSON.stringify(dados),
+        });
+        const resultado = await resposta.json();
+        if (!resposta.ok) throw new Error(resultado.erro || "Algo deu errado. Tente de novo.");
+        botao.hidden = true;
+        const sucesso = document.getElementById("sucesso-pedido");
+        sucesso.hidden = false;
+        sucesso.querySelector(".sucesso").textContent =
+          `Pedido ${resultado.codigo} registrado! Total ${brl(Number(resultado.total))}.`;
+        const link = document.getElementById("link-whatsapp");
+        if (resultado.pix_qr_url) {
+          document.getElementById("pix-qr-img").src = resultado.pix_qr_url;
+          document.getElementById("pix-qr").hidden = false;
+          link.textContent = "Já paguei — enviar pedido no WhatsApp";
+        }
+        if (resultado.whatsapp_url) {
+          link.href = resultado.whatsapp_url;
+          link.hidden = false;
+          if (!resultado.pix_qr_url) window.open(resultado.whatsapp_url, "_blank");
+        } else {
+          sucesso.querySelector(".sucesso").textContent +=
+            " O WhatsApp da loja ainda está sendo configurado — guarde o código do pedido.";
+        }
+      } catch (e) {
+        erro.textContent = e.message;
+        erro.hidden = false;
+        botao.disabled = false;
+        botao.textContent = "Enviar pedido pelo WhatsApp";
+      }
     });
   </script>
 </body>

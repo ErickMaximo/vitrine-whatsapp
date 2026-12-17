@@ -32,3 +32,27 @@ class HorarioAdmin(admin.ModelAdmin):
 class HorarioEspecialAdmin(admin.ModelAdmin):
     list_display = ("loja", "data", "fechado", "abre", "fecha", "motivo")
     list_filter = ("loja",)
+
+
+from .models import BairroEntrega, ItemPedido, Pedido
+
+
+@admin.register(BairroEntrega)
+class BairroEntregaAdmin(admin.ModelAdmin):
+    list_display = ("nome", "loja", "taxa", "ativo", "ordem")
+    list_filter = ("loja", "ativo")
+
+
+class ItemPedidoInline(admin.TabularInline):
+    model = ItemPedido
+    extra = 0
+    readonly_fields = ("produto", "nome", "preco_unitario", "quantidade")
+
+
+@admin.register(Pedido)
+class PedidoAdmin(admin.ModelAdmin):
+    list_display = ("codigo", "loja", "cliente_nome", "tipo", "total", "status", "criado_em")
+    list_filter = ("loja", "status", "tipo", "pagamento")
+    search_fields = ("codigo", "cliente_nome", "cliente_telefone")
+    inlines = [ItemPedidoInline]
+    readonly_fields = ("codigo", "subtotal", "taxa_entrega", "total", "criado_em")
