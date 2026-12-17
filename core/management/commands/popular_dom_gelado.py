@@ -37,6 +37,7 @@ class Command(BaseCommand):
                 "cor_primaria": "#075985",
                 "cor_secundaria": "#facc15",
                 "ativa": True,
+                "pedido_minimo": Decimal("30.00"),
             },
         )
 
@@ -49,8 +50,16 @@ class Command(BaseCommand):
             )
             categorias[nome] = categoria
 
+        fotos_padrao = {
+            "Gelo P": "core/img/dom-joinha.webp",
+            "Gelo M": "core/img/dom-joinha.webp",
+            "Gelo G": "core/img/dom-joinha.webp",
+            "Gelo GG": "core/img/dom-joinha.webp",
+            "Gelo Filtrado": "core/img/dom-praiano.webp",
+            "Gelo Saborizado": "core/img/dom-saborizado.webp",
+        }
         for ordem, (categoria, nome, descricao, preco, destaque) in enumerate(PRODUTOS):
-            Produto.objects.get_or_create(
+            produto, _ = Produto.objects.get_or_create(
                 loja=loja,
                 nome=nome,
                 defaults={
@@ -60,8 +69,12 @@ class Command(BaseCommand):
                     "destaque": destaque,
                     "ativo": True,
                     "ordem": ordem,
+                    "foto_static": fotos_padrao.get(nome, ""),
                 },
             )
+            if not produto.foto_static and not produto.foto_dados:
+                produto.foto_static = fotos_padrao.get(nome, "")
+                produto.save(update_fields=["foto_static"])
 
         # Horário regular: sexta a domingo, 8h às 17h.
         for dia in (Horario.DiaSemana.SEXTA, Horario.DiaSemana.SABADO, Horario.DiaSemana.DOMINGO):

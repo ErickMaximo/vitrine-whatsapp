@@ -207,6 +207,15 @@ def _loja_do_painel(request):
     return lojas, loja
 
 
+def _dias_semana(loja):
+    from .models import Horario
+    existentes = {h.dia_semana: h for h in loja.horarios.all()}
+    return [
+        {"numero": numero, "nome": nome, "horario": existentes.get(numero)}
+        for numero, nome in Horario.DiaSemana.choices
+    ]
+
+
 @login_required
 def painel(request):
     lojas, loja = _loja_do_painel(request)
@@ -233,6 +242,11 @@ def painel(request):
         "produtos": loja.produtos.select_related("categoria") if loja else [],
         "categorias": loja.categorias.all() if loja else [],
         "bairros": loja.bairros.all() if loja else [],
+        "mascotes": MASCOTES,
+        "dias_semana": _dias_semana(loja) if loja else [],
+        "horarios_especiais": (
+            loja.horarios_especiais.filter(data__gte=dj_timezone.localdate())
+            if loja else []),
     })
 
 
@@ -281,6 +295,21 @@ def painel_produto(request):
     if preco is not None and preco >= 0:
         produto.preco = preco
     produto.ativo = request.POST.get("ativo") == "on"
+    foto = request.FILES.get("foto")
+    mascote = request.POST.get("mascote", "")
+    if foto:
+        if foto.size > 2 * 1024 * 1024:
+            messages.error(request, "Foto muito grande (máximo 2 MB).")
+            return redirect(f"/painel/?loja={loja.slug}#produtos")
+        import base64
+        tipo = foto.content_type or "image/png"
+        produto.foto_dados = (
+            f"data:{tipo};base64," + base64.b64encode(foto.read()).decode())
+        produto.foto_static = ""
+    elif mascote:
+        if mascote in dict(MASCOTES):
+            produto.foto_static = mascote
+            produto.foto_dados = ""
     produto.save()
     messages.success(request, f"Produto “{produto.nome}” salvo.")
     return redirect(f"/painel/?loja={loja.slug}#produtos")
@@ -305,3 +334,70 @@ def painel_bairro(request):
     bairro.save()
     messages.success(request, f"Bairro “{bairro.nome}” salvo.")
     return redirect(f"/painel/?loja={loja.slug}#bairros")
+
+
+MASCOTES = [
+    ("core/img/dom-praiano.webp", "Dom praiano"),
+    ("core/img/dom-apontando.webp", "Dom apontando"),
+    ("core/img/dom-joinha.webp", "Dom joinha com saco de gelo"),
+    ("core/img/dom-saborizado.webp", "Dom com pacotes saborizados"),
+    ("core/img/dom-comemorando.webp", "Dom comemorando"),
+    ("core/img/dom-oculos.webp", "Dom de óculos"),
+]
+
+
+@login_required
+@require_POST
+def painel_pedido_excluir(request, pedido_id):
+    pedido = get_object_or_404(
+        Pedido, id=pedido_id, loja__in=_lojas_do_usuario(request.user)
+    )
+    slug, codigo = pedido.loja.slug, pedido.codigo
+    pedido.delete()
+    messages.success(request, f"Pedido {codigo} excluído.")
+    return redirect(f"/painel/?loja={slug}")
+
+
+@login_required
+@require_POST
+def painel_horarios(request):
+    """Edita horários regulares e especiais da loja."""
+    from datetime import date as _date
+    from .models import Horario, HorarioEspecial
+    _, loja = _loja_do_painel(request)
+    if not loja:
+        return redirect("/painel/")
+    acao = request.POST.get("acao")
+    if acao == "regular":
+        for dia in range(7):
+            abre = request.POST.get(f"abre_{dia}")
+            fecha = request.POST.get(f"fecha_{dia}")
+            aberto = request.POST.get(f"aberto_{dia}") == "on"
+            if aberto and abre and fecha:
+                Horario.objects.update_or_create(
+                    loja=loja, dia_semana=dia,
+                    defaults={"abre": abre, "fecha": fecha})
+            else:
+                Horario.objects.filter(loja=loja, dia_semana=dia).delete()
+        messages.success(request, "Horários da semana salvos.")
+    elif acao == "especial":
+        try:
+            data = _date.fromisoformat(request.POST.get("data", ""))
+        except ValueError:
+            messages.error(request, "Data inválida.")
+            return redirect(f"/painel/?loja={loja.slug}#horarios")
+        fechado = request.POST.get("fechado") == "on"
+        HorarioEspecial.objects.update_or_create(
+            loja=loja, data=data,
+            defaults={
+                "fechado": fechado,
+                "abre": None if fechado else (request.POST.get("abre") or None),
+                "fecha": None if fechado else (request.POST.get("fecha") or None),
+                "motivo": request.POST.get("motivo", "").strip(),
+            })
+        messages.success(request, f"Horário especial de {data:%d/%m/%Y} salvo.")
+    elif acao == "excluir_especial":
+        HorarioEspecial.objects.filter(
+            loja=loja, id=request.POST.get("especial_id")).delete()
+        messages.success(request, "Horário especial excluído.")
+    return redirect(f"/painel/?loja={loja.slug}#horarios")

@@ -202,3 +202,69 @@ class PainelTests(TestCase):
         resposta = self.client.get("/dom-gelado/")
         self.assertContains(resposta, 'data-preco="10.00"')
         self.assertNotContains(resposta, 'data-preco="10,00"')
+
+
+class AtualizacaoTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.dono = get_user_model().objects.create_user("dono2", password="senha-teste-123")
+        self.loja = Loja.objects.create(
+            nome="DOM GELADO", slug="dom-gelado", dono=self.dono,
+            pedido_minimo=Decimal("30.00"))
+        categoria = Categoria.objects.create(loja=self.loja, nome="Gelo")
+        self.produto = Produto.objects.create(
+            loja=self.loja, categoria=categoria, nome="Gelo P",
+            preco=Decimal("10.00"), foto_static="core/img/dom-joinha.webp")
+
+    def test_status_com_referencia(self):
+        from datetime import time as _time
+        from .models import Horario
+        Horario.objects.create(loja=self.loja, dia_semana=4,
+                               abre=_time(8, 0), fecha=_time(17, 0))
+        from django.utils import timezone as tz
+        from datetime import datetime
+        sexta_10h = tz.make_aware(datetime(2026, 12, 18, 10, 0))
+        status = self.loja.status(agora=sexta_10h)
+        self.assertTrue(status["aberto"])
+        self.assertEqual(status["referencia"], "Fecha em 7h")
+        quinta_10h = tz.make_aware(datetime(2026, 12, 17, 10, 0))
+        status = self.loja.status(agora=quinta_10h)
+        self.assertFalse(status["aberto"])
+        self.assertEqual(status["referencia"], "Abre daqui a 22h")
+
+    def test_pedido_abaixo_do_minimo_recusado(self):
+        import json as _json
+        resposta = self.client.post(
+            "/dom-gelado/pedido/",
+            data=_json.dumps({
+                "nome": "Maria", "telefone": "22999999999", "tipo": "retirada",
+                "pagamento": "pix",
+                "itens": [{"id": self.produto.id, "quantidade": 1}],
+            }), content_type="application/json")
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn("mínimo", resposta.json()["erro"])
+
+    def test_excluir_pedido_no_painel(self):
+        pedido = Pedido.objects.create(
+            loja=self.loja, codigo="DEL123", cliente_nome="Maria",
+            cliente_telefone="22999999999", pagamento="pix",
+            subtotal=Decimal("30.00"), total=Decimal("30.00"))
+        self.client.force_login(self.dono)
+        self.client.post(f"/painel/pedido/{pedido.id}/excluir/")
+        self.assertFalse(Pedido.objects.filter(id=pedido.id).exists())
+
+    def test_horarios_e_foto_mascote_no_painel(self):
+        self.client.force_login(self.dono)
+        dados = {"loja": "dom-gelado", "acao": "regular"}
+        for dia in range(7):
+            dados[f"abre_{dia}"] = "08:00"
+            dados[f"fecha_{dia}"] = "17:00"
+        dados["aberto_4"] = "on"
+        self.client.post("/painel/horarios/", dados)
+        self.assertEqual(self.loja.horarios.count(), 1)
+        self.client.post("/painel/produto/", {
+            "loja": "dom-gelado", "produto_id": self.produto.id,
+            "nome": "Gelo P", "descricao": "", "preco": "10,00", "ativo": "on",
+            "mascote": "core/img/dom-oculos.webp"})
+        self.produto.refresh_from_db()
+        self.assertEqual(self.produto.foto_static, "core/img/dom-oculos.webp")

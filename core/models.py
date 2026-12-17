@@ -49,20 +49,47 @@ class Loja(models.Model):
             return None
         return regular.abre, regular.fecha
 
+    def _formatar_espera(self, delta):
+        minutos = int(delta.total_seconds() // 60)
+        if minutos < 60:
+            return f"{max(minutos, 1)} min"
+        horas, resto = divmod(minutos, 60)
+        if horas < 24:
+            return f"{horas}h{resto:02d}" if resto else f"{horas}h"
+        dias, horas = divmod(horas, 24)
+        return f"{dias}d {horas}h" if horas else f"{dias}d"
+
     def status(self, agora=None):
+        from datetime import datetime, timedelta
         agora = timezone.localtime(agora or timezone.now())
         horario = self.horario_do_dia(agora.date())
-        if not horario:
-            return {"aberto": False, "texto": "Fechado hoje"}
-        abre, fecha = horario
-        if abre <= agora.time() < fecha:
-            return {
-                "aberto": True,
-                "texto": f"Aberto agora · fecha às {fecha:%H:%M}",
-            }
-        if agora.time() < abre:
-            return {"aberto": False, "texto": f"Fechado · abre hoje às {abre:%H:%M}"}
-        return {"aberto": False, "texto": "Fechado por hoje"}
+        if horario:
+            abre, fecha = horario
+            if abre <= agora.time() < fecha:
+                fecha_dt = timezone.make_aware(
+                    datetime.combine(agora.date(), fecha), agora.tzinfo)
+                return {
+                    "aberto": True,
+                    "texto": f"Aberto agora · fecha às {fecha:%H:%M}",
+                    "referencia": f"Fecha em {self._formatar_espera(fecha_dt - agora)}",
+                }
+        # Fechado: procura a próxima abertura nos próximos 14 dias.
+        for dias in range(0, 15):
+            data = agora.date() + timedelta(days=dias)
+            horario = self.horario_do_dia(data)
+            if not horario:
+                continue
+            abre_dt = timezone.make_aware(
+                datetime.combine(data, horario[0]), agora.tzinfo)
+            if abre_dt > agora:
+                quando = "hoje" if dias == 0 else (
+                    "amanhã" if dias == 1 else data.strftime("%d/%m"))
+                return {
+                    "aberto": False,
+                    "texto": f"Fechado · abre {quando} às {horario[0]:%H:%M}",
+                    "referencia": f"Abre daqui a {self._formatar_espera(abre_dt - agora)}",
+                }
+        return {"aberto": False, "texto": "Fechado", "referencia": ""}
 
 
 class Categoria(models.Model):
@@ -90,6 +117,9 @@ class Produto(models.Model):
     descricao = models.CharField(max_length=255, blank=True)
     preco = models.DecimalField(max_digits=8, decimal_places=2)
     foto_static = models.CharField(max_length=255, blank=True)
+    # Foto enviada pelo painel, guardada como data URI no banco (persistente
+    # no Neon; disco da hospedagem gratuita é efêmero).
+    foto_dados = models.TextField(blank=True)
     destaque = models.BooleanField(default=False)
     ativo = models.BooleanField(default=True, help_text="Desmarque quando esgotar")
     ordem = models.PositiveIntegerField(default=0)
@@ -99,6 +129,15 @@ class Produto(models.Model):
 
     def __str__(self):
         return f"{self.nome} ({self.loja})"
+
+    @property
+    def foto_url(self):
+        if self.foto_dados:
+            return self.foto_dados
+        if self.foto_static:
+            from django.templatetags.static import static
+            return static(self.foto_static)
+        return ""
 
 
 class Horario(models.Model):

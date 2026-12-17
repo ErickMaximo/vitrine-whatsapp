@@ -26,7 +26,7 @@
     <h1>{{ loja.nome }}</h1>
     {% if loja.descricao %}<p class="descricao">{{ loja.descricao }}</p>{% endif %}
     <p class="status {% if status.aberto %}aberto{% else %}fechado{% endif %}">
-      <span class="ponto"></span>{{ status.texto }}
+      <span class="ponto"></span>{{ status.texto }}{% if status.referencia %} · {{ status.referencia }}{% endif %}
     </p>
     <ul class="infos">
       {% if loja.endereco %}<li>📍 {{ loja.endereco }}</li>{% endif %}
@@ -51,7 +51,7 @@
       <div class="mascote-faixa">
         <img src="{% static 'core/img/dom-apontando.webp' %}" loading="lazy"
              alt="Dom apontando para o cardápio">
-        <p><strong>CHAMA NO GELOOO!</strong><br>Escolha teus sacos abaixo e monte o seu pedido 👇</p>
+        <p><strong>CHAMA NO GELOOO!</strong><br>Confira os tamanhos abaixo e monte o seu pedido 👇</p>
       </div>
     {% endif %}
 
@@ -63,9 +63,9 @@
             <article class="produto {% if not produto.ativo %}esgotado{% endif %}"
                      data-nome="{{ produto.nome|lower }} {{ produto.descricao|lower }}">
               {% if produto.destaque %}<span class="selo">Novidade</span>{% endif %}
-              {% if produto.destaque and loja.slug == "dom-gelado" %}
-                <img class="mascote-produto" src="{% static 'core/img/dom-saborizado.webp' %}"
-                     loading="lazy" alt="Dom segurando pacotes de gelo saborizado para drink">
+              {% if produto.foto_url %}
+                <img class="foto-produto" src="{{ produto.foto_url }}"
+                     loading="lazy" alt="{{ produto.nome }}">
               {% endif %}
               <h3>{{ produto.nome }}</h3>
               {% if produto.descricao %}<p>{{ produto.descricao }}</p>{% endif %}
@@ -100,6 +100,7 @@
     <p>Monte seu pedido e envie pelo WhatsApp · feito com Vitrine WhatsApp</p>
   </footer>
 
+  <p id="aviso-minimo" class="aviso-minimo" hidden></p>
   <button id="barra-carrinho" class="barra-carrinho" type="button" hidden>
     <span id="barra-resumo"></span>
     <strong>Ver pedido →</strong>
@@ -185,6 +186,7 @@
 
   <script>
     const SLUG = "{{ loja.slug }}";
+    const PEDIDO_MINIMO = Number("{{ loja.pedido_minimo|unlocalize }}");
     const CSRF = "{{ csrf_token }}";
     const carrinho = new Map(); // id -> {nome, preco, quantidade}
 
@@ -219,11 +221,19 @@
       carrinho.forEach((item) => { n += item.quantidade; });
       return n;
     }
+    const avisoMinimo = document.getElementById("aviso-minimo");
     function atualizarBarra() {
       const n = totalItens();
+      const sub = subtotal();
       barra.hidden = n === 0;
+      avisoMinimo.hidden = true;
       if (n > 0) {
-        barraResumo.textContent = `${n} ${n === 1 ? "item" : "itens"} · ${brl(subtotal())}`;
+        barraResumo.textContent = `${n} ${n === 1 ? "item" : "itens"} · ${brl(sub)}`;
+        if (PEDIDO_MINIMO > 0 && sub < PEDIDO_MINIMO) {
+          avisoMinimo.textContent =
+            `Pedido mínimo de ${brl(PEDIDO_MINIMO)} — faltam ${brl(PEDIDO_MINIMO - sub)} pra fechar o pedido.`;
+          avisoMinimo.hidden = false;
+        }
       }
     }
 
@@ -232,6 +242,7 @@
       const valor = controle.querySelector(".qtd-valor");
       controle.querySelectorAll(".qtd-btn").forEach((botao) => {
         botao.addEventListener("click", () => {
+          const subAntes = subtotal();
           const atual = carrinho.get(id)?.quantidade || 0;
           const nova = Math.max(0, atual + Number(botao.dataset.delta));
           if (nova === 0) {
@@ -245,6 +256,14 @@
           }
           valor.textContent = nova;
           atualizarBarra();
+          valor.classList.remove("pop"); void valor.offsetWidth;
+          valor.classList.add("pop");
+          if (Number(botao.dataset.delta) > 0 && totalItens() > 0) {
+            const atingiuMinimo = PEDIDO_MINIMO > 0 &&
+              subAntes < PEDIDO_MINIMO && subtotal() >= PEDIDO_MINIMO;
+            barra.classList.remove("pulou", "comemorou"); void barra.offsetWidth;
+            barra.classList.add(atingiuMinimo ? "comemorou" : "pulou");
+          }
         });
       });
     });
@@ -283,6 +302,11 @@
     }
 
     barra.addEventListener("click", () => {
+      if (PEDIDO_MINIMO > 0 && subtotal() < PEDIDO_MINIMO) {
+        avisoMinimo.hidden = false;
+        avisoMinimo.scrollIntoView({behavior: "smooth", block: "center"});
+        return;
+      }
       atualizarResumo();
       dialog.showModal();
     });

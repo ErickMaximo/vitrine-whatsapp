@@ -63,6 +63,11 @@
             </select>
             <button>Atualizar status</button>
           </form>
+          <form method="post" action="{% url 'painel_pedido_excluir' pedido.id %}"
+                onsubmit="return confirm('Excluir o pedido {{ pedido.codigo }}? Essa ação não tem volta.')">
+            {% csrf_token %}
+            <button class="excluir">Excluir pedido</button>
+          </form>
         </article>
       {% empty %}
         <p>Nenhum pedido ainda. Compartilhe o link do catálogo!</p>
@@ -70,7 +75,7 @@
 
       <h2 id="produtos">Produtos</h2>
       {% for produto in produtos %}
-        <form class="linha" method="post" action="{% url 'painel_produto' %}">
+        <form class="linha" method="post" enctype="multipart/form-data" action="{% url 'painel_produto' %}">
           {% csrf_token %}
           <input type="hidden" name="loja" value="{{ loja.slug }}">
           <input type="hidden" name="produto_id" value="{{ produto.id }}">
@@ -78,10 +83,15 @@
           <input name="descricao" value="{{ produto.descricao }}" aria-label="Descrição">
           <label>R$ <input name="preco" value="{{ produto.preco|floatformat:2 }}" inputmode="decimal" aria-label="Preço"></label>
           <label><input type="checkbox" name="ativo" {% if produto.ativo %}checked{% endif %}> disponível</label>
+          <label>Foto <input type="file" name="foto" accept="image/*"></label>
+          <select name="mascote" aria-label="Ou escolha um mascote">
+            <option value="">ou mascote…</option>
+            {% for caminho, nome in mascotes %}<option value="{{ caminho }}">{{ nome }}</option>{% endfor %}
+          </select>
           <button>Salvar</button>
         </form>
       {% endfor %}
-      <form class="linha novo" method="post" action="{% url 'painel_produto' %}">
+      <form class="linha novo" method="post" enctype="multipart/form-data" action="{% url 'painel_produto' %}">
         {% csrf_token %}
         <input type="hidden" name="loja" value="{{ loja.slug }}">
         <input name="nome" placeholder="Novo produto" required>
@@ -91,6 +101,11 @@
           {% for categoria in categorias %}<option value="{{ categoria.id }}">{{ categoria.nome }}</option>{% endfor %}
         </select>
         <label><input type="checkbox" name="ativo" checked> disponível</label>
+          <label>Foto <input type="file" name="foto" accept="image/*"></label>
+          <select name="mascote" aria-label="Ou escolha um mascote">
+            <option value="">ou mascote…</option>
+            {% for caminho, nome in mascotes %}<option value="{{ caminho }}">{{ nome }}</option>{% endfor %}
+          </select>
         <button>Adicionar</button>
       </form>
 
@@ -113,6 +128,52 @@
         <label>Taxa R$ <input name="taxa" placeholder="a combinar" inputmode="decimal"></label>
         <label><input type="checkbox" name="ativo" checked> atendido</label>
         <button>Adicionar</button>
+      </form>
+
+      <h2 id="horarios">Horários de funcionamento</h2>
+      <form method="post" action="{% url 'painel_horarios' %}">
+        {% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.slug }}">
+        <input type="hidden" name="acao" value="regular">
+        {% for dia in dias_semana %}
+          <div class="linha">
+            <strong style="min-width:130px">{{ dia.nome }}</strong>
+            <label><input type="checkbox" name="aberto_{{ dia.numero }}" {% if dia.horario %}checked{% endif %}> aberto</label>
+            <input type="time" name="abre_{{ dia.numero }}" value="{% if dia.horario %}{{ dia.horario.abre|time:'H:i' }}{% else %}08:00{% endif %}">
+            <span>às</span>
+            <input type="time" name="fecha_{{ dia.numero }}" value="{% if dia.horario %}{{ dia.horario.fecha|time:'H:i' }}{% else %}17:00{% endif %}">
+          </div>
+        {% endfor %}
+        <button>Salvar horários da semana</button>
+      </form>
+
+      <h3>Datas especiais (feriados, Natal, Ano Novo…)</h3>
+      {% for especial in horarios_especiais %}
+        <div class="linha">
+          <strong>{{ especial.data|date:"d/m/Y" }}</strong>
+          <span>{% if especial.fechado %}Fechado{% else %}{{ especial.abre|time:"H:i" }} às {{ especial.fecha|time:"H:i" }}{% endif %}{% if especial.motivo %} · {{ especial.motivo }}{% endif %}</span>
+          <form method="post" action="{% url 'painel_horarios' %}">
+            {% csrf_token %}
+            <input type="hidden" name="loja" value="{{ loja.slug }}">
+            <input type="hidden" name="acao" value="excluir_especial">
+            <input type="hidden" name="especial_id" value="{{ especial.id }}">
+            <button class="excluir">Excluir</button>
+          </form>
+        </div>
+      {% empty %}
+        <p>Nenhuma data especial futura cadastrada.</p>
+      {% endfor %}
+      <form class="linha novo" method="post" action="{% url 'painel_horarios' %}">
+        {% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.slug }}">
+        <input type="hidden" name="acao" value="especial">
+        <input type="date" name="data" required>
+        <input type="time" name="abre" value="08:00">
+        <span>às</span>
+        <input type="time" name="fecha" value="17:00">
+        <label><input type="checkbox" name="fechado"> fechado nesse dia</label>
+        <input name="motivo" placeholder="Motivo (ex.: Natal)">
+        <button>Adicionar data especial</button>
       </form>
     {% endif %}
   </main>
