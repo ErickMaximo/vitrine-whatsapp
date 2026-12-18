@@ -90,6 +90,11 @@
           </select>
           <button>Salvar</button>
         </form>
+        <form method="post" action="{% url 'painel_produto_excluir' produto.id %}"
+              onsubmit="return confirm('Excluir o produto {{ produto.nome }}? Essa ação não tem volta.')">
+          {% csrf_token %}
+          <button class="excluir">Excluir produto</button>
+        </form>
       {% endfor %}
       <form class="linha novo" method="post" enctype="multipart/form-data" action="{% url 'painel_produto' %}">
         {% csrf_token %}

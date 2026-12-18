@@ -401,3 +401,15 @@ def painel_horarios(request):
             loja=loja, id=request.POST.get("especial_id")).delete()
         messages.success(request, "Horário especial excluído.")
     return redirect(f"/painel/?loja={loja.slug}#horarios")
+
+
+@login_required
+@require_POST
+def painel_produto_excluir(request, produto_id):
+    produto = get_object_or_404(
+        Produto, id=produto_id, loja__in=_lojas_do_usuario(request.user)
+    )
+    slug, nome = produto.loja.slug, produto.nome
+    produto.delete()
+    messages.success(request, f"Produto “{nome}” excluído.")
+    return redirect(f"/painel/?loja={slug}#produtos")

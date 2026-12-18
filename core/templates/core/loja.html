@@ -102,6 +102,7 @@
 
   <p id="aviso-minimo" class="aviso-minimo" hidden></p>
   <button id="barra-carrinho" class="barra-carrinho" type="button" hidden>
+    {% if loja.slug == "dom-gelado" %}<img id="mini-dom" class="mini-dom" src="{% static 'core/img/dom-joinha.webp' %}" alt="">{% endif %}
     <span id="barra-resumo"></span>
     <strong>Ver pedido →</strong>
   </button>
@@ -222,6 +223,9 @@
       return n;
     }
     const avisoMinimo = document.getElementById("aviso-minimo");
+    const miniDom = document.getElementById("mini-dom");
+    const MINI_JOINHA = "{% static 'core/img/dom-joinha.webp' %}";
+    const MINI_COMEMORA = "{% static 'core/img/dom-comemorando.webp' %}";
     function atualizarBarra() {
       const n = totalItens();
       const sub = subtotal();
@@ -229,6 +233,11 @@
       avisoMinimo.hidden = true;
       if (n > 0) {
         barraResumo.textContent = `${n} ${n === 1 ? "item" : "itens"} · ${brl(sub)}`;
+        if (miniDom) {
+          const alvo = (PEDIDO_MINIMO > 0 && sub >= PEDIDO_MINIMO)
+            ? MINI_COMEMORA : MINI_JOINHA;
+          if (!miniDom.src.endsWith(alvo)) miniDom.src = alvo;
+        }
         if (PEDIDO_MINIMO > 0 && sub < PEDIDO_MINIMO) {
           avisoMinimo.textContent =
             `Pedido mínimo de ${brl(PEDIDO_MINIMO)} — faltam ${brl(PEDIDO_MINIMO - sub)} pra fechar o pedido.`;
@@ -263,6 +272,10 @@
               subAntes < PEDIDO_MINIMO && subtotal() >= PEDIDO_MINIMO;
             barra.classList.remove("pulou", "comemorou"); void barra.offsetWidth;
             barra.classList.add(atingiuMinimo ? "comemorou" : "pulou");
+            if (miniDom) {
+              miniDom.classList.remove("pulou", "comemorou"); void miniDom.offsetWidth;
+              miniDom.classList.add(atingiuMinimo ? "comemorou" : "pulou");
+            }
           }
         });
       });
