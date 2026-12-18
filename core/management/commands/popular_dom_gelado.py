@@ -58,7 +58,10 @@ class Command(BaseCommand):
             "Gelo Filtrado": "core/img/dom-praiano.webp",
             "Gelo Saborizado": "core/img/dom-saborizado.webp",
         }
-        for ordem, (categoria, nome, descricao, preco, destaque) in enumerate(PRODUTOS):
+        # Só semeia produtos se a loja ainda não tiver nenhum: depois que o
+        # lojista edita/exclui no painel, o seed não pode recriar duplicados.
+        produtos_seed = [] if Produto.objects.filter(loja=loja).exists() else PRODUTOS
+        for ordem, (categoria, nome, descricao, preco, destaque) in enumerate(produtos_seed):
             produto, _ = Produto.objects.get_or_create(
                 loja=loja,
                 nome=nome,
@@ -100,13 +103,14 @@ class Command(BaseCommand):
             dia += timedelta(days=1)
 
         # Bairros e taxas reais definidos por Erick em 17/12/2026.
-        for ordem, (nome, taxa) in enumerate([
+        bairros_seed = [] if BairroEntrega.objects.filter(loja=loja).exists() else [
             ("Itaúna", "5.00"),
             ("Turfa", "5.00"),
             ("Leigos", "7.00"),
             ("Guarani", "8.00"),
             ("Porto da Roça", "8.00"),
-        ]):
+        ]
+        for ordem, (nome, taxa) in enumerate(bairros_seed):
             BairroEntrega.objects.get_or_create(
                 loja=loja, nome=nome,
                 defaults={"taxa": Decimal(taxa), "ativo": True, "ordem": ordem},
